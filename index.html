@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Juntos al Premio - Cooperativo Online</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS para conexión directa WebRTC entre dos celulares -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', sans-serif;
+      background: linear-gradient(135deg, #2d1b4e 0%, #442758 50%, #5c2e59 100%);
+    }
+
+    /* Botones táctiles con efecto burbuja y relieve */
+    .touch-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 1.25rem;
+      font-weight: 700;
+      color: white;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.08s ease;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .touch-btn-p1 {
+      background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+      box-shadow: 0 6px 0 #115e59, 0 10px 18px rgba(0, 0, 0, 0.25);
+    }
+
+    .touch-btn-p2 {
+      background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+      box-shadow: 0 6px 0 #9f1239, 0 10px 18px rgba(0, 0, 0, 0.25);
+    }
+
+    .touch-btn.active {
+      transform: translateY(4px) scale(0.96);
+      filter: brightness(1.1);
+    }
+
+    .touch-btn-p1.active {
+      box-shadow: 0 2px 0 #115e59, 0 4px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .touch-btn-p2.active {
+      box-shadow: 0 2px 0 #9f1239, 0 4px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Botones de acción principales */
+    .play-btn {
+      background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%);
+      color: #451a03;
+      box-shadow: 0 5px 0 #b45309, 0 10px 20px rgba(245, 158, 11, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .play-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #b45309, 0 5px 10px rgba(245, 158, 11, 0.35);
+    }
+
+    .btn-teal {
+      background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #115e59, 0 10px 20px rgba(13, 148, 136, 0.3);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn-teal:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #115e59;
+    }
+
+    .btn-rose {
+      background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #9f1239, 0 10px 20px rgba(225, 29, 72, 0.3);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn-rose:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #9f1239;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .float-slow {
+      animation: floatSlow 3s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .pulse-dot {
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 1rem;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-full w-full p-2 sm:p-3 gap-2">
+
+  <!-- Barra superior compacta -->
+  <header class="flex items-center justify-between px-3 py-1.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-white shrink-0 gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="flex items-center gap-1 bg-black/25 px-2.5 py-1 rounded-xl text-xs sm:text-sm font-semibold shrink-0">
+        <span class="text-amber-300">★</span>
+        <span id="levelBadge">Nivel 1/3</span>
+      </div>
+      <div id="levelTitle" class="text-xs sm:text-sm font-medium text-amber-100 truncate">
+        Puente y botón
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <!-- Indicador de conexión Online -->
+      <div id="connBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/25 text-[11px] sm:text-xs font-semibold">
+        <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 pulse-dot"></span>
+        <span id="connText">Conectando...</span>
+      </div>
+
+      <!-- Contador de estrellas opcionales -->
+      <div class="hidden sm:flex items-center gap-1 bg-black/25 px-2 py-1 rounded-xl text-xs sm:text-sm font-semibold text-amber-300">
+        <span>✨</span>
+        <span id="starsCount">0/6</span>
+      </div>
+
+      <!-- Botón Reiniciar -->
+      <button id="restartBtn" title="Reiniciar nivel" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 transition text-xs sm:text-sm font-semibold border border-white/20">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden md:inline">Reiniciar</span>
+      </button>
+
+      <!-- Botón Silenciar -->
+      <button id="muteBtn" title="Activar/Silenciar sonido" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 transition border border-white/20">
+        <svg id="soundOnIcon" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+        <svg id="soundOffIcon" class="w-4 h-4 sm:w-5 sm:h-5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Área principal del juego (Canvas responsivo) -->
+  <main class="relative flex-1 min-h-0 w-full rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 bg-[#fff5e6]">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Pista contextual dentro del juego -->
+    <div id="levelHint" class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white text-xs sm:text-sm font-medium text-center transition-opacity duration-500 whitespace-nowrap max-w-[92%] truncate">
+      Pisen el botón dorado para bajar el puente
+    </div>
+
+    <!-- Aviso flotante (toast) en lugar de alert() -->
+    <div id="toast" class="pointer-events-none hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-full bg-slate-900/90 text-white text-xs sm:text-sm font-semibold shadow-lg">
+    </div>
+
+    <!-- Pantalla de Inicio (Online / Local) -->
+    <div id="startOverlay" class="absolute inset-0 z-20 flex items-center justify-center p-3 sm:p-4 bg-gradient-to-b from-[#2d1b4e]/92 to-[#4a2248]/95 backdrop-blur-sm overflow-y-auto">
+      <div class="w-full max-w-md bg-[#fff8ee] rounded-3xl p-5 sm:p-6 shadow-2xl border-4 border-amber-300 text-center my-auto">
+
+        <!-- Vista 1: Selección principal -->
+        <div id="menuHome">
+          <div class="inline-flex items-center justify-center gap-3 mb-2 float-slow">
+            <span class="w-10 h-10 rounded-2xl bg-teal-500 text-white flex items-center justify-center text-xl shadow-md border-2 border-teal-200">★</span>
+            <span class="text-3xl">🏆</span>
+            <span class="w-10 h-10 rounded-2xl bg-rose-500 text-white flex items-center justify-center text-xl shadow-md border-2 border-rose-200">♥</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-bold text-[#3b1d5e] tracking-tight">Juntos al Premio</h1>
+          <p class="text-xs sm:text-sm text-[#6b4a7a] mt-1 mb-5">¡Juega en tiempo real con tu pareja, cada uno desde su propio celular!</p>
+
+          <div class="flex flex-col gap-3">
+            <button id="createRoomBtn" class="btn-teal w-full py-3.5 px-4 rounded-2xl text-base sm:text-lg font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <span class="text-xl">★</span>
+              <span>Crear sala (Jugador 1 - Turquesa)</span>
+            </button>
+
+            <button id="openJoinBtn" class="btn-rose w-full py-3.5 px-4 rounded-2xl text-base sm:text-lg font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <span class="text-xl">♥</span>
+              <span>Unirse a sala (Jugador 2 - Coral)</span>
+            </button>
+          </div>
+
+          <button id="localModeBtn" class="mt-4 text-xs sm:text-sm font-semibold text-[#6b4a7a] hover:text-[#3b1d5e] underline underline-offset-2 cursor-pointer">
+            Jugar en el mismo dispositivo (modo local)
+          </button>
+        </div>
+
+        <!-- Vista 2: Esperando al Jugador 2 (Host) -->
+        <div id="menuHost" class="hidden">
+          <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-teal-100 text-teal-600 text-2xl mb-2">★</div>
+          <h2 class="text-xl sm:text-2xl font-bold text-[#3b1d5e]">Tu sala está lista</h2>
+          <p class="text-xs sm:text-sm text-[#6b4a7a] mt-1">Comparte este código con tu esposa por WhatsApp:</p>
+
+          <div class="my-4 bg-white rounded-2xl border-2 border-dashed border-teal-400 py-3 px-4">
+            <div class="text-[11px] uppercase tracking-wider text-teal-600 font-bold">Código de sala</div>
+            <div id="roomCodeDisplay" class="text-4xl font-bold tracking-[0.22em] text-[#0f766e] mt-0.5 select-all">-----</div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 mb-4">
+            <button id="copyCodeBtn" class="py-2.5 px-3 rounded-xl bg-teal-100 hover:bg-teal-200 text-teal-800 font-bold text-sm border border-teal-300 transition active:scale-95 cursor-pointer">
+              📋 Copiar código
+            </button>
+            <button id="whatsappBtn" class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm border border-emerald-600 shadow transition active:scale-95 cursor-pointer">
+              💬 WhatsApp
+            </button>
+          </div>
+
+          <div class="flex items-center justify-center gap-2 text-xs sm:text-sm text-[#6b4a7a] bg-amber-50 py-2 px-3 rounded-xl border border-amber-200">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 pulse-dot"></span>
+            <span id="hostStatusText">Esperando a que se conecte Jugador 2...</span>
+          </div>
+
+          <button id="cancelHostBtn" class="mt-4 text-xs font-semibold text-slate-500 hover:text-slate-700 underline cursor-pointer">
+            ← Volver al inicio
+          </button>
+        </div>
+
+        <!-- Vista 3: Unirse a sala (Guest) -->
+        <div id="menuJoin" class="hidden">
+          <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 text-2xl mb-2">♥</div>
+          <h2 class="text-xl sm:text-2xl font-bold text-[#3b1d5e]">Unirse a la partida</h2>
+          <p class="text-xs sm:text-sm text-[#6b4a7a] mt-1 mb-4">Escribe el código corto que creó el Jugador 1:</p>
+
+          <input id="joinCodeInput" type="text" maxlength="6" autocomplete="off" autocapitalize="characters"
+            placeholder="EJ: AB12"
+            class="w-full text-center text-3xl font-bold tracking-[0.2em] uppercase py-3 px-4 rounded-2xl border-2 border-rose-300 focus:border-rose-500 focus:outline-none bg-white text-[#9f1239] mb-3" />
+
+          <button id="connectRoomBtn" class="btn-rose w-full py-3.5 rounded-2xl text-lg font-bold cursor-pointer">
+            Conectar
+          </button>
+
+          <p id="joinStatusText" class="text-xs sm:text-sm text-rose-600 font-medium mt-3 min-h-[1.25rem]"></p>
+
+          <button id="cancelJoinBtn" class="mt-2 text-xs font-semibold text-slate-500 hover:text-slate-700 underline cursor-pointer">
+            ← Volver al inicio
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Pantalla de Nivel Completado -->
+    <div id="levelClearOverlay" class="hidden absolute inset-0 z-20 flex items-center justify-center p-4 bg-[#2d1b4e]/75 backdrop-blur-sm">
+      <div class="w-full max-w-xs bg-[#fff8ee] rounded-3xl p-6 shadow-2xl border-4 border-amber-300 text-center">
+        <div class="text-5xl mb-2">🎉</div>
+        <h2 class="text-2xl font-bold text-[#3b1d5e]">¡Gran equipo!</h2>
+        <p class="text-sm text-[#6b4a7a] mt-1 mb-5">¡Completaron el nivel juntos!</p>
+        <button id="nextLevelBtn" class="play-btn w-full py-3 rounded-2xl text-lg font-bold cursor-pointer">
+          Siguiente nivel →
+        </button>
+        <p id="guestWaitNext" class="hidden text-xs text-[#6b4a7a] mt-3 font-medium">
+          Esperando a que el Jugador 1 avance...
+        </p>
+      </div>
+    </div>
+
+    <!-- Pantalla de Victoria Final -->
+    <div id="victoryOverlay" class="hidden absolute inset-0 z-20 flex items-center justify-center p-4 bg-[#2d1b4e]/75 backdrop-blur-sm">
+      <div class="w-full max-w-sm bg-[#fff8ee] rounded-3xl p-6 shadow-2xl border-4 border-amber-400 text-center">
+        <div class="text-6xl mb-2 float-slow">🏆</div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-[#3b1d5e]">¡Lo lograron juntos!</h2>
+        <p class="text-sm text-[#6b4a7a] mt-1 mb-3">¡Llegaron al gran premio en equipo!</p>
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 font-bold text-sm mb-5">
+          <span>✨ Estrellas recogidas:</span>
+          <span id="finalStars">0/6</span>
+        </div>
+        <button id="playAgainBtn" class="play-btn w-full py-3.5 rounded-2xl text-lg font-bold cursor-pointer">
+          Volver a jugar
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Controles táctiles para UN SOLO jugador en su celular (Online) -->
+  <footer id="onlineControls" class="flex items-center justify-between gap-4 shrink-0 px-1 pb-0.5">
+    <!-- Izquierda / Derecha en el pulgar izquierdo -->
+    <div class="flex items-center gap-3">
+      <button id="onlineLeftBtn" class="touch-btn touch-btn-p1 w-16 h-16 sm:w-20 sm:h-16 text-2xl" data-action="left" aria-label="Mover izquierda">◀</button>
+      <button id="onlineRightBtn" class="touch-btn touch-btn-p1 w-16 h-16 sm:w-20 sm:h-16 text-2xl" data-action="right" aria-label="Mover derecha">▶</button>
+    </div>
+
+    <!-- Etiqueta central del personaje propio -->
+    <div id="myRoleBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 text-white text-xs font-bold border border-white/15">
+      <span id="myRoleIcon">★</span>
+      <span id="myRoleText">Jugador 1</span>
+    </div>
+
+    <!-- Botón de salto grande en el pulgar derecho -->
+    <button id="onlineJumpBtn" class="touch-btn touch-btn-p1 w-24 h-16 sm:w-28 sm:h-16 text-2xl" data-action="jump" aria-label="Saltar">▲</button>
+  </footer>
+
+  <!-- Controles táctiles divididos (solo visible en Modo Local) -->
+  <footer id="localControls" class="hidden items-center justify-between gap-2 sm:gap-4 shrink-0 px-0.5 pb-0.5">
+    <!-- Panel Jugador 1 (Turquesa / Estrella) -->
+    <div class="flex-1 flex items-center justify-between gap-2 bg-teal-950/40 p-2 rounded-2xl border border-teal-400/25">
+      <div class="flex items-center gap-2">
+        <button class="touch-btn touch-btn-p1 local-touch-btn w-14 h-12 sm:w-16 sm:h-14 text-2xl" data-player="p1" data-action="left" aria-label="J1 Izquierda">◀</button>
+        <button class="touch-btn touch-btn-p1 local-touch-btn w-14 h-12 sm:w-16 sm:h-14 text-2xl" data-player="p1" data-action="right" aria-label="J1 Derecha">▶</button>
+      </div>
+      <div class="hidden md:flex flex-col items-center text-teal-200 text-xs font-bold leading-tight">
+        <span class="text-base">★</span>
+        <span>J1</span>
+      </div>
+      <button class="touch-btn touch-btn-p1 local-touch-btn w-14 h-12 sm:w-16 sm:h-14 text-2xl" data-player="p1" data-action="jump" aria-label="J1 Saltar">▲</button>
+    </div>
+
+    <!-- Panel Jugador 2 (Coral / Corazón) -->
+    <div class="flex-1 flex items-center justify-between gap-2 bg-rose-950/40 p-2 rounded-2xl border border-rose-400/25">
+      <button class="touch-btn touch-btn-p2 local-touch-btn w-14 h-12 sm:w-16 sm:h-14 text-2xl" data-player="p2" data-action="jump" aria-label="J2 Saltar">▲</button>
+      <div class="hidden md:flex flex-col items-center text-rose-200 text-xs font-bold leading-tight">
+        <span class="text-base">♥</span>
+        <span>J2</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="touch-btn touch-btn-p2 local-touch-btn w-14 h-12 sm:w-16 sm:h-14 text-2xl" data-player="p2" data-action="left" aria-label="J2 Izquierda">◀</button>
+        <button class="touch-btn touch-btn-p2 local-touch-btn w-14 h-12 sm:w-16 sm:h-14 text-2xl" data-player="p2" data-action="right" aria-label="J2 Derecha">▶</button>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN Y UTILIDADES DE AUDIO (Web Audio API)
+    // =========================================================================
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freq, type, duration, volume = 0.12, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        }
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      jump(isP1) {
+        this.playTone(isP1 ? 300 : 340, 'sine', 0.14, 0.1, isP1 ? 560 : 620);
+      }
+
+      buttonOn() {
+        this.playTone(520, 'triangle', 0.08, 0.12, 740);
+      }
+
+      star() {
+        this.playTone(880, 'sine', 0.1, 0.12);
+        setTimeout(() => this.playTone(1174, 'sine', 0.18, 0.12), 70);
+      }
+
+      levelClear() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, i) => {
+          setTimeout(() => this.playTone(n, 'triangle', 0.25, 0.12), i * 100);
+        });
+      }
+
+      victory() {
+        const notes = [523.25, 659.25, 783.99, 659.25, 1046.5];
+        const times = [0, 120, 240, 360, 480];
+        notes.forEach((n, i) => {
+          setTimeout(() => this.playTone(n, 'triangle', 0.35, 0.14), times[i]);
+        });
+      }
+    }
+
+    const sfx = new SoundManager();
+
+    // =========================================================================
+    // CONSTANTES DEL MUNDO VIRTUAL (Relación 16:9 escalable)
+    // =========================================================================
+    const WORLD_W = 1000;
+    const WORLD_H = 520;
+    const GRAVITY = 1650;
+    const MOVE_SPEED = 245;
+    const JUMP_SPEED = -585;
+    const PEER_PREFIX = 'juntos-premio-';
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Estado de controles (teclado + táctil)
+    const controls = {
+      p1: { left: false, right: false, jump: false, jumpPressed: false },
+      p2: { left: false, right: false, jump: false, jumpPressed: false }
+    };
+
+    // Referencias DOM
+    const levelBadge = document.getElementById('levelBadge');
+    const levelTitle = document.getElementById('levelTitle');
+    const levelHint = document.getElementById('levelHint');
+    const starsCount = document.getElementById('starsCount');
+    const connBadge = document.getElementById('connBadge');
+    const connDot = document.getElementById('connDot');
+    const connText = document.getElementById('connText');
+    const toastEl = document.getElementById('toast');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const menuHome = document.getElementById('menuHome');
+    const menuHost = document.getElementById('menuHost');
+    const menuJoin = document.getElementById('menuJoin');
+    const roomCodeDisplay = document.getElementById('roomCodeDisplay');
+    const hostStatusText = document.getElementById('hostStatusText');
+    const joinCodeInput = document.getElementById('joinCodeInput');
+    const joinStatusText = document.getElementById('joinStatusText');
+
+    const levelClearOverlay = document.getElementById('levelClearOverlay');
+    const nextLevelBtn = document.getElementById('nextLevelBtn');
+    const guestWaitNext = document.getElementById('guestWaitNext');
+    const victoryOverlay = document.getElementById('victoryOverlay');
+    const playAgainBtn = document.getElementById('playAgainBtn');
+    const finalStars = document.getElementById('finalStars');
+
+    const onlineControls = document.getElementById('onlineControls');
+    const localControls = document.getElementById('localControls');
+    const onlineLeftBtn = document.getElementById('onlineLeftBtn');
+    const onlineRightBtn = document.getElementById('onlineRightBtn');
+    const onlineJumpBtn = document.getElementById('onlineJumpBtn');
+    const myRoleIcon = document.getElementById('myRoleIcon');
+    const myRoleText = document.getElementById('myRoleText');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
+    }
+
+    // =========================================================================
+    // DEFINICIÓN DE LOS 3 NIVELES COOPERATIVOS
+    // =========================================================================
+    const LEVEL_DATA = [
+      {
+        title: "Puente y botón",
+        hint: "Pisen el botón dorado para bajar el puente y lleguen juntos al cofre",
+        sky: ['#ffd6a5', '#ffadad', '#a0c4ff'],
+        p1Start: { x: 80, y: 390 },
+        p2Start: { x: 145, y: 390 },
+        goal: { x: 880, y: 365, w: 68, h: 75 },
+        platforms: [
+          { x: 0, y: 440, w: 390, h: 90, type: 'ground' },
+          { x: 560, y: 440, w: 440, h: 90, type: 'ground' },
+          { x: 200, y: 315, w: 120, h: 24, type: 'wood' }
+        ],
+        buttons: [
+          { id: 'b1', x: 310, y: 428, w: 58, h: 12, color: '#f59e0b', pressed: false },
+          { id: 'b2', x: 615, y: 428, w: 58, h: 12, color: '#f59e0b', pressed: false }
+        ],
+        bridges: [
+          { x: 390, y: 440, w: 170, h: 26, activeBy: ['b1', 'b2'], open: false }
+        ],
+        gates: [],
+        movers: [],
+        stars: [
+          { x: 260, y: 270, collected: false },
+          { x: 475, y: 360, collected: false }
+        ]
+      },
+      {
+        title: "Escalón humano",
+        hint: "¡Súbete sobre la cabeza de tu pareja para alcanzar el botón de arriba!",
+        sky: ['#bde0fe', '#cdb4db', '#ffc8dd'],
+        p1Start: { x: 85, y: 390 },
+        p2Start: { x: 155, y: 390 },
+        goal: { x: 880, y: 365, w: 68, h: 75 },
+        platforms: [
+          { x: 0, y: 440, w: 1000, h: 90, type: 'ground' },
+          { x: 320, y: 300, w: 180, h: 26, type: 'wood' },
+          { x: 760, y: 360, w: 80, h: 20, type: 'wood' }
+        ],
+        buttons: [
+          { id: 'b_top', x: 380, y: 288, w: 60, h: 12, color: '#14b8a6', pressed: false },
+          { id: 'b_help', x: 680, y: 428, w: 58, h: 12, color: '#f43f5e', pressed: false }
+        ],
+        bridges: [],
+        gates: [
+          { x: 635, y: 260, w: 28, h: 180, activeBy: ['b_top'], open: false, openY: 95, closedY: 260 }
+        ],
+        movers: [],
+        stars: [
+          { x: 410, y: 230, collected: false },
+          { x: 800, y: 305, collected: false }
+        ]
+      },
+      {
+        title: "Trabajo en equipo",
+        hint: "Activen el ascensor y la puerta para alcanzar el gran premio final",
+        sky: ['#fde4cf', '#ffcfd2', '#98f5e1'],
+        p1Start: { x: 70, y: 390 },
+        p2Start: { x: 130, y: 390 },
+        goal: { x: 865, y: 155, w: 72, h: 78 },
+        platforms: [
+          { x: 0, y: 440, w: 1000, h: 90, type: 'ground' },
+          { x: 660, y: 230, w: 340, h: 30, type: 'wood' },
+          { x: 190, y: 345, w: 130, h: 22, type: 'wood' }
+        ],
+        buttons: [
+          { id: 'b_lift', x: 350, y: 428, w: 60, h: 12, color: '#f59e0b', pressed: false },
+          { id: 'b_gate', x: 225, y: 333, w: 60, h: 12, color: '#14b8a6', pressed: false }
+        ],
+        bridges: [],
+        gates: [
+          { x: 770, y: 80, w: 26, h: 150, activeBy: ['b_gate', 'b_lift'], open: false, openY: -70, closedY: 80 }
+        ],
+        movers: [
+          { x: 495, y: 410, w: 145, h: 26, startY: 410, endY: 235, activeBy: ['b_lift'], vy: 0 }
+        ],
+        stars: [
+          { x: 255, y: 270, collected: false },
+          { x: 565, y: 170, collected: false }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // ESTADO GLOBAL DEL JUEGO Y MULTIJUGADOR
+    // =========================================================================
+    let netMode = 'local'; // 'local' | 'host' | 'guest'
+    let peer = null;
+    let conn = null;
+    let currentRoomCode = '';
+    let lastSendTime = 0;
+
+    let currentLevelIndex = 0;
+    let level = null;
+    let players = [];
+    let particles = [];
+    let confetti = [];
+    let gameState = 'menu'; // 'menu' | 'playing' | 'levelClear' | 'victory'
+    let lastTime = 0;
+    let worldTime = 0;
+    let totalStarsCollected = 0;
+    let totalStarsPossible = LEVEL_DATA.reduce((sum, l) => sum + l.stars.length, 0);
+
+    function createPlayer(id, x, y, color, darkColor, icon) {
+      return {
+        id, x, y, w: 42, h: 48,
+        vx: 0, vy: 0, onGround: false, facing: 1,
+        color, darkColor, icon, squashX: 1, squashY: 1, atGoal: false
+      };
+    }
+
+    function loadLevel(index) {
+      currentLevelIndex = index;
+      level = JSON.parse(JSON.stringify(LEVEL_DATA[index]));
+      players = [
+        createPlayer('p1', level.p1Start.x, level.p1Start.y, '#14b8a6', '#0f766e', '★'),
+        createPlayer('p2', level.p2Start.x, level.p2Start.y, '#f43f5e', '#be123c', '♥')
+      ];
+      particles = [];
+      levelBadge.textContent = `Nivel ${index + 1}/${LEVEL_DATA.length}`;
+      levelTitle.textContent = level.title;
+      levelHint.textContent = level.hint;
+      updateStarsUI();
+    }
+
+    function updateStarsUI() {
+      const earned = totalStarsCollected + (level ? level.stars.filter(s => s.collected).length : 0);
+      starsCount.textContent = `${earned}/${totalStarsPossible}`;
+    }
+
+    function setConnectionStatus(status) {
+      connBadge.classList.remove('hidden');
+      connBadge.classList.add('flex');
+      if (status === 'connected') {
+        connDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        connText.textContent = 'Conectado';
+      } else if (status === 'reconnecting') {
+        connDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 pulse-dot';
+        connText.textContent = 'Reconectando';
+      } else {
+        connDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400';
+        connText.textContent = 'Sin conexión';
+      }
+    }
+
+    function applyControlsLayout() {
+      if (netMode === 'local') {
+        onlineControls.classList.add('hidden');
+        onlineControls.classList.remove('flex');
+        localControls.classList.remove('hidden');
+        localControls.classList.add('flex');
+        connBadge.classList.add('hidden');
+        connBadge.classList.remove('flex');
+      } else {
+        localControls.classList.add('hidden');
+        localControls.classList.remove('flex');
+        onlineControls.classList.remove('hidden');
+        onlineControls.classList.add('flex');
+
+        const isP2 = netMode === 'guest';
+        [onlineLeftBtn, onlineRightBtn, onlineJumpBtn].forEach(btn => {
+          btn.classList.toggle('touch-btn-p1', !isP2);
+          btn.classList.toggle('touch-btn-p2', isP2);
+        });
+        myRoleIcon.textContent = isP2 ? '♥' : '★';
+        myRoleText.textContent = isP2 ? 'Jugador 2' : 'Jugador 1';
+      }
+    }
+
+    // =========================================================================
+    // PEERJS (WebRTC): CREAR SALA, UNIRSE Y SINCRONIZAR EN TIEMPO REAL
+    // =========================================================================
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function destroyPeer() {
+      if (conn) {
+        try { conn.close(); } catch (_) {}
+        conn = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch (_) {}
+        peer = null;
+      }
+    }
+
+    function startHost() {
+      sfx.init();
+      destroyPeer();
+      netMode = 'host';
+      currentRoomCode = generateRoomCode();
+      roomCodeDisplay.textContent = currentRoomCode;
+      hostStatusText.textContent = 'Creando sala en línea...';
+      menuHome.classList.add('hidden');
+      menuHost.classList.remove('hidden');
+      applyControlsLayout();
+
+      try {
+        peer = new Peer(PEER_PREFIX + currentRoomCode);
+      } catch (err) {
+        hostStatusText.textContent = 'Esta vista previa bloquea conexiones online (WebSocket). Abre el archivo HTML en el navegador de tu celular para jugar online, o usa el modo local aquí.';
+        setConnectionStatus('offline');
+        return;
+      }
+
+      peer.on('open', () => {
+        hostStatusText.textContent = 'Esperando a que se conecte Jugador 2...';
+        setConnectionStatus('reconnecting');
+      });
+
+      peer.on('connection', (connection) => {
+        conn = connection;
+        setupHostConnection();
+      });
+
+      peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+          startHost(); // Generar otro código si colisiona
+        } else {
+          hostStatusText.textContent = 'Error de conexión. Abre el archivo en el navegador del celular para jugar online.';
+          setConnectionStatus('offline');
+        }
+      });
+    }
+
+    function setupHostConnection() {
+      conn.on('open', () => {
+        setConnectionStatus('connected');
+        showToast('¡Jugador 2 conectado!');
+        startOverlay.classList.add('hidden');
+        totalStarsCollected = 0;
+        loadLevel(0);
+        gameState = 'playing';
+        sendStateSnapshot();
+      });
+
+      conn.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'input') {
+          if (data.jump && !controls.p2.jump) {
+            controls.p2.jumpPressed = true;
+          }
+          controls.p2.left = !!data.left;
+          controls.p2.right = !!data.right;
+          controls.p2.jump = !!data.jump;
+        } else if (data.type === 'restart') {
+          if (gameState === 'playing' || gameState === 'levelClear') {
+            levelClearOverlay.classList.add('hidden');
+            loadLevel(currentLevelIndex);
+            gameState = 'playing';
+            sendStateSnapshot();
+          }
+        }
+      });
+
+      conn.on('close', () => {
+        setConnectionStatus('reconnecting');
+        showToast('Jugador 2 se desconectó');
+      });
+    }
+
+    function startGuestJoin() {
+      sfx.init();
+      const rawCode = (joinCodeInput.value || '').trim().toUpperCase();
+      if (rawCode.length < 3) {
+        joinStatusText.textContent = 'Escribe un código válido.';
+        return;
+      }
+
+      destroyPeer();
+      netMode = 'guest';
+      applyControlsLayout();
+      joinStatusText.textContent = 'Conectando con la sala...';
+      setConnectionStatus('reconnecting');
+
+      try {
+        peer = new Peer();
+      } catch (err) {
+        joinStatusText.textContent = 'Esta vista previa bloquea conexiones online (WebSocket). Abre el archivo HTML en el navegador de tu celular.';
+        setConnectionStatus('offline');
+        return;
+      }
+
+      peer.on('open', () => {
+        conn = peer.connect(PEER_PREFIX + rawCode, { reliable: false });
+        conn.on('open', () => {
+          setConnectionStatus('connected');
+          showToast('¡Conectado como Jugador 2!');
+          startOverlay.classList.add('hidden');
+          loadLevel(0);
+          gameState = 'playing';
+        });
+
+        conn.on('data', (data) => {
+          if (data && data.type === 'state') {
+            applyStateSnapshot(data);
+          } else if (data && data.type === 'sfx') {
+            if (data.sound === 'jump1') sfx.jump(true);
+            if (data.sound === 'jump2') sfx.jump(false);
+            if (data.sound === 'button') sfx.buttonOn();
+            if (data.sound === 'star') sfx.star();
+            if (data.sound === 'clear') sfx.levelClear();
+            if (data.sound === 'victory') sfx.victory();
+          }
+        });
+
+        conn.on('close', () => {
+          setConnectionStatus('reconnecting');
+          showToast('Se perdió la conexión con el Host');
+        });
+      });
+
+      peer.on('error', () => {
+        joinStatusText.textContent = 'No se encontró la sala. Revisa el código.';
+        setConnectionStatus('offline');
+      });
+    }
+
+    function sendSfx(sound) {
+      if (netMode === 'host' && conn && conn.open) {
+        try { conn.send({ type: 'sfx', sound }); } catch (_) {}
+      }
+    }
+
+    function sendStateSnapshot() {
+      if (netMode !== 'host' || !conn || !conn.open || !level) return;
+      const snapshot = {
+        type: 'state',
+        li: currentLevelIndex,
+        gs: gameState,
+        ts: totalStarsCollected,
+        p: players.map(p => [
+          Math.round(p.x), Math.round(p.y),
+          p.facing, p.atGoal ? 1 : 0,
+          Number(p.squashX.toFixed(2)), Number(p.squashY.toFixed(2))
+        ]),
+        b: level.buttons.map(b => b.pressed ? 1 : 0),
+        br: level.bridges.map(br => br.open ? 1 : 0),
+        g: level.gates.map(g => Math.round(g.currentY !== undefined ? g.currentY : g.closedY)),
+        m: level.movers.map(m => Math.round(m.y)),
+        s: level.stars.map(s => s.collected ? 1 : 0)
+      };
+      try { conn.send(snapshot); } catch (_) {}
+    }
+
+    function applyStateSnapshot(snap) {
+      if (snap.li !== currentLevelIndex) {
+        loadLevel(snap.li);
+      }
+      totalStarsCollected = snap.ts || 0;
+
+      snap.p.forEach((pd, i) => {
+        if (!players[i]) return;
+        players[i].x = pd[0];
+        players[i].y = pd[1];
+        players[i].facing = pd[2];
+        players[i].atGoal = !!pd[3];
+        players[i].squashX = pd[4];
+        players[i].squashY = pd[5];
+      });
+
+      level.buttons.forEach((b, i) => b.pressed = !!snap.b[i]);
+      level.bridges.forEach((br, i) => br.open = !!snap.br[i]);
+      level.gates.forEach((g, i) => g.currentY = snap.g[i]);
+      level.movers.forEach((m, i) => m.y = snap.m[i]);
+      level.stars.forEach((s, i) => s.collected = !!snap.s[i]);
+      updateStarsUI();
+
+      // Sincronizar pantallas de estado (Nivel completado / Victoria)
+      if (snap.gs !== gameState) {
+        gameState = snap.gs;
+        levelClearOverlay.classList.toggle('hidden', gameState !== 'levelClear');
+        victoryOverlay.classList.toggle('hidden', gameState !== 'victory');
+        if (gameState === 'levelClear') {
+          nextLevelBtn.classList.add('hidden');
+          guestWaitNext.classList.remove('hidden');
+        } else if (gameState === 'victory') {
+          launchConfetti();
+          finalStars.textContent = `${totalStarsCollected}/${totalStarsPossible}`;
+          playAgainBtn.classList.add('hidden');
+        } else {
+          nextLevelBtn.classList.remove('hidden');
+          guestWaitNext.classList.add('hidden');
+          playAgainBtn.classList.remove('hidden');
+        }
+      }
+    }
+
+    function sendGuestInput() {
+      if (netMode !== 'guest' || !conn || !conn.open) return;
+      try {
+        conn.send({
+          type: 'input',
+          left: controls.p2.left,
+          right: controls.p2.right,
+          jump: controls.p2.jump
+        });
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // REDIMENSIONADO RESPONSIVO DEL CANVAS
+    // =========================================================================
+    let scale = 1;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const scaleX = rect.width / WORLD_W;
+      const scaleY = rect.height / WORLD_H;
+      scale = Math.min(scaleX, scaleY);
+      offsetX = (rect.width - WORLD_W * scale) / 2;
+      offsetY = (rect.height - WORLD_H * scale) / 2;
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================================
+    // PARTÍCULAS Y CONFETI
+    // =========================================================================
+    function spawnBurst(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 60 + Math.random() * 140;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 40,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          size: 4 + Math.random() * 4,
+          color
+        });
+      }
+    }
+
+    function launchConfetti() {
+      confetti = [];
+      const colors = ['#fcd34d', '#2dd4bf', '#fb7185', '#a78bfa', '#ffffff', '#fb923c'];
+      for (let i = 0; i < 90; i++) {
+        confetti.push({
+          x: Math.random() * WORLD_W,
+          y: -20 - Math.random() * 200,
+          vx: (Math.random() - 0.5) * 90,
+          vy: 120 + Math.random() * 140,
+          size: 6 + Math.random() * 7,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 8,
+          color: colors[i % colors.length]
+        });
+      }
+    }
+
+    // =========================================================================
+    // FÍSICA Y COLISIONES COOPERATIVAS (Ejecutada por Host o en Modo Local)
+    // =========================================================================
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function getSolidRects() {
+      const solids = [...level.platforms];
+      level.bridges.forEach(b => { if (b.open) solids.push(b); });
+      level.gates.forEach(g => {
+        solids.push({ x: g.x, y: g.currentY !== undefined ? g.currentY : g.closedY, w: g.w, h: g.h });
+      });
+      level.movers.forEach(m => solids.push(m));
+      return solids;
+    }
+
+    function updatePhysics(dt) {
+      worldTime += dt;
+
+      // 1. Botones
+      level.buttons.forEach(btn => {
+        const wasPressed = btn.pressed;
+        btn.pressed = players.some(p => {
+          const footBox = { x: p.x + 4, y: p.y + p.h - 6, w: p.w - 8, h: 12 };
+          return rectsOverlap(footBox, { x: btn.x - 4, y: btn.y - 4, w: btn.w + 8, h: btn.h + 8 });
+        });
+        if (btn.pressed && !wasPressed) {
+          sfx.buttonOn();
+          sendSfx('button');
+          spawnBurst(btn.x + btn.w / 2, btn.y, btn.color, 6);
+        }
+      });
+
+      const pressedIds = new Set(level.buttons.filter(b => b.pressed).map(b => b.id));
+
+      // 2. Puentes
+      level.bridges.forEach(br => {
+        br.open = br.activeBy.some(id => pressedIds.has(id));
+      });
+
+      // 3. Puertas
+      level.gates.forEach(g => {
+        if (g.currentY === undefined) g.currentY = g.closedY;
+        g.open = g.activeBy.some(id => pressedIds.has(id));
+        const targetY = g.open ? g.openY : g.closedY;
+        g.currentY += (targetY - g.currentY) * Math.min(1, dt * 7);
+      });
+
+      // 4. Ascensores
+      level.movers.forEach(m => {
+        const active = m.activeBy.some(id => pressedIds.has(id));
+        const targetY = active ? m.endY : m.startY;
+        const oldY = m.y;
+        const speed = 150;
+        if (Math.abs(targetY - m.y) <= speed * dt) m.y = targetY;
+        else m.y += Math.sign(targetY - m.y) * speed * dt;
+        m.dy = m.y - oldY;
+      });
+
+      const solids = getSolidRects();
+
+      // 5. Jugadores
+      players.forEach((p, idx) => {
+        const input = controls[p.id];
+        const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        p.vx = moveDir * MOVE_SPEED;
+        if (moveDir !== 0) p.facing = moveDir;
+
+        if (input.jumpPressed && p.onGround) {
+          p.vy = JUMP_SPEED;
+          p.onGround = false;
+          p.squashX = 0.8;
+          p.squashY = 1.24;
+          sfx.jump(p.id === 'p1');
+          sendSfx(p.id === 'p1' ? 'jump1' : 'jump2');
+          spawnBurst(p.x + p.w / 2, p.y + p.h, '#ffffff', 5);
+        }
+        input.jumpPressed = false;
+
+        p.vy = Math.min(900, p.vy + GRAVITY * dt);
+
+        // Horizontal
+        p.x += p.vx * dt;
+        if (p.x < 0) p.x = 0;
+        if (p.x + p.w > WORLD_W) p.x = WORLD_W - p.w;
+
+        solids.forEach(s => {
+          if (rectsOverlap(p, s)) {
+            if (p.vx > 0) p.x = s.x - p.w;
+            else if (p.vx < 0) p.x = s.x + s.w;
+          }
+        });
+
+        // Vertical
+        const wasOnGround = p.onGround;
+        p.y += p.vy * dt;
+        p.onGround = false;
+
+        solids.forEach(s => {
+          if (rectsOverlap(p, s)) {
+            if (p.vy >= 0) {
+              p.y = s.y - p.h;
+              p.vy = 0;
+              p.onGround = true;
+              if (s.dy) p.y += s.dy;
+            } else if (p.vy < 0) {
+              p.y = s.y + s.h;
+              p.vy = 0;
+            }
+          }
+        });
+
+        // Subirse sobre la cabeza del otro jugador
+        const other = players[1 - idx];
+        if (rectsOverlap(p, other)) {
+          const pBottomPrev = (p.y - p.vy * dt) + p.h;
+          if (p.vy >= 0 && pBottomPrev <= other.y + 18) {
+            p.y = other.y - p.h;
+            p.vy = 0;
+            p.onGround = true;
+          }
+        }
+
+        if (!wasOnGround && p.onGround) {
+          p.squashX = 1.22;
+          p.squashY = 0.8;
+        }
+        p.squashX += (1 - p.squashX) * Math.min(1, dt * 12);
+        p.squashY += (1 - p.squashY) * Math.min(1, dt * 12);
+
+        if (p.y > WORLD_H + 80) {
+          const start = p.id === 'p1' ? level.p1Start : level.p2Start;
+          p.x = start.x;
+          p.y = start.y - 30;
+          p.vy = 0;
+          spawnBurst(p.x + p.w / 2, p.y + p.h / 2, p.color, 8);
+        }
+
+        level.stars.forEach(star => {
+          if (!star.collected) {
+            const dx = (p.x + p.w / 2) - star.x;
+            const dy = (p.y + p.h / 2) - star.y;
+            if (Math.hypot(dx, dy) < 34) {
+              star.collected = true;
+              sfx.star();
+              sendSfx('star');
+              spawnBurst(star.x, star.y, '#fcd34d', 12);
+              updateStarsUI();
+            }
+          }
+        });
+
+        p.atGoal = rectsOverlap(p, level.goal);
+      });
+
+      // 6. Meta alcanzada por ambos
+      if (players.every(p => p.atGoal)) {
+        totalStarsCollected += level.stars.filter(s => s.collected).length;
+        spawnBurst(level.goal.x + level.goal.w / 2, level.goal.y + 30, '#fcd34d', 24);
+        if (currentLevelIndex < LEVEL_DATA.length - 1) {
+          gameState = 'levelClear';
+          sfx.levelClear();
+          sendSfx('clear');
+          nextLevelBtn.classList.remove('hidden');
+          guestWaitNext.classList.add('hidden');
+          levelClearOverlay.classList.remove('hidden');
+        } else {
+          gameState = 'victory';
+          sfx.victory();
+          sendSfx('victory');
+          launchConfetti();
+          finalStars.textContent = `${totalStarsCollected}/${totalStarsPossible}`;
+          playAgainBtn.classList.remove('hidden');
+          victoryOverlay.classList.remove('hidden');
+        }
+        sendStateSnapshot();
+      }
+
+      // 7. Partículas
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 380 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+    }
+
+    function updateConfetti(dt) {
+      confetti.forEach(c => {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.rot += c.vrot * dt;
+        if (c.y > WORLD_H + 30) {
+          c.y = -20;
+          c.x = Math.random() * WORLD_W;
+        }
+      });
+    }
+
+    // =========================================================================
+    // RENDERIZADO VISUAL
+    // =========================================================================
+    function drawRoundedRect(x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function drawBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+      grad.addColorStop(0, level.sky[0]);
+      grad.addColorStop(0.55, level.sky[1]);
+      grad.addColorStop(1, level.sky[2]);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      ctx.fillStyle = 'rgba(255, 250, 220, 0.75)';
+      ctx.beginPath();
+      ctx.arc(170, 105, 48, 0, Math.PI * 2);
+      ctx.fill();
+
+      const avgX = (players[0].x + players[1].x) * 0.5;
+      const cloudOffset = -avgX * 0.05;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      [[140, 80, 1], [460, 65, 1.2], [790, 95, 0.9]].forEach(([cx, cy, s]) => {
+        const x = cx + cloudOffset + Math.sin(worldTime * 0.3 + cx) * 12;
+        ctx.beginPath();
+        ctx.arc(x, cy, 24 * s, 0, Math.PI * 2);
+        ctx.arc(x + 26 * s, cy - 8 * s, 28 * s, 0, Math.PI * 2);
+        ctx.arc(x + 54 * s, cy, 22 * s, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = 'rgba(130, 100, 160, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(0, WORLD_H);
+      for (let x = 0; x <= WORLD_W; x += 20) {
+        const y = 370 + Math.sin((x + avgX * 0.08) * 0.0065) * 45;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(WORLD_W, WORLD_H);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(95, 160, 120, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(0, WORLD_H);
+      for (let x = 0; x <= WORLD_W; x += 20) {
+        const y = 405 + Math.cos((x + avgX * 0.14) * 0.009) * 32;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(WORLD_W, WORLD_H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawPlatforms() {
+      level.platforms.forEach(p => {
+        if (p.type === 'ground') {
+          ctx.fillStyle = '#8d5b4c';
+          drawRoundedRect(p.x, p.y, p.w, p.h, 12);
+          ctx.fill();
+          ctx.fillStyle = '#34d399';
+          drawRoundedRect(p.x, p.y, p.w, 18, 10);
+          ctx.fill();
+          ctx.fillStyle = '#6ee7b7';
+          drawRoundedRect(p.x + 8, p.y + 3, p.w - 16, 6, 4);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#b45309';
+          drawRoundedRect(p.x, p.y, p.w, p.h, 10);
+          ctx.fill();
+          ctx.fillStyle = '#f59e0b';
+          drawRoundedRect(p.x + 3, p.y + 2, p.w - 6, p.h - 10, 7);
+          ctx.fill();
+        }
+      });
+
+      level.bridges.forEach(b => {
+        if (b.open) {
+          ctx.fillStyle = '#f59e0b';
+          drawRoundedRect(b.x, b.y, b.w, b.h, 8);
+          ctx.fill();
+          ctx.fillStyle = '#fde68a';
+          drawRoundedRect(b.x + 6, b.y + 4, b.w - 12, 6, 4);
+          ctx.fill();
+        } else {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 8]);
+          drawRoundedRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, 8);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      level.movers.forEach(m => {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(m.x + m.w / 2, m.startY + 12);
+        ctx.lineTo(m.x + m.w / 2, m.endY + 12);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d97706';
+        drawRoundedRect(m.x, m.y, m.w, m.h, 10);
+        ctx.fill();
+        ctx.fillStyle = '#fcd34d';
+        drawRoundedRect(m.x + 4, m.y + 3, m.w - 8, 8, 5);
+        ctx.fill();
+      });
+
+      level.gates.forEach(g => {
+        const y = g.currentY !== undefined ? g.currentY : g.closedY;
+        ctx.fillStyle = '#334155';
+        drawRoundedRect(g.x, y, g.w, g.h, 8);
+        ctx.fill();
+        ctx.fillStyle = g.open ? '#10b981' : '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(g.x + g.w / 2, y + g.h / 2, 7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      level.buttons.forEach(btn => {
+        const pressedH = btn.pressed ? 4 : btn.h;
+        const y = btn.y + (btn.h - pressedH);
+        ctx.fillStyle = '#475569';
+        drawRoundedRect(btn.x - 4, btn.y + btn.h - 4, btn.w + 8, 6, 3);
+        ctx.fill();
+        ctx.fillStyle = btn.color;
+        drawRoundedRect(btn.x, y, btn.w, pressedH, 6);
+        ctx.fill();
+      });
+    }
+
+    function drawStars() {
+      level.stars.forEach((star, i) => {
+        if (star.collected) return;
+        const bob = Math.sin(worldTime * 4 + i * 2) * 5;
+        ctx.save();
+        ctx.translate(star.x, star.y + bob);
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#fffbeb';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let k = 0; k < 5; k++) {
+          const outer = (Math.PI * 2 * k) / 5 - Math.PI / 2;
+          const inner = outer + Math.PI / 5;
+          ctx.lineTo(Math.cos(outer) * 15, Math.sin(outer) * 15);
+          ctx.lineTo(Math.cos(inner) * 7, Math.sin(inner) * 7);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function drawGoal() {
+      const g = level.goal;
+      const cx = g.x + g.w / 2;
+      const pulse = 1 + Math.sin(worldTime * 4) * 0.05;
+
+      ctx.save();
+      const halo = ctx.createRadialGradient(cx, g.y + 30, 8, cx, g.y + 30, 58 * pulse);
+      halo.addColorStop(0, 'rgba(253, 224, 71, 0.75)');
+      halo.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, g.y + 30, 58 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '56px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('🏆', cx, g.y + g.h - 2);
+
+      const count = players.filter(p => p.atGoal).length;
+      ctx.fillStyle = count === 2 ? '#10b981' : 'rgba(59, 29, 94, 0.8)';
+      drawRoundedRect(cx - 24, g.y - 16, 48, 22, 10);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 13px Fredoka, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${count}/2`, cx, g.y - 5);
+      ctx.restore();
+    }
+
+    function drawPlayers() {
+      players.forEach(p => {
+        ctx.save();
+        const cx = p.x + p.w / 2;
+        const bottom = p.y + p.h;
+        ctx.translate(cx, bottom);
+        ctx.scale(p.squashX, p.squashY);
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.w * 0.44, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = p.darkColor;
+        drawRoundedRect(-p.w / 2, -p.h, p.w, p.h, 14);
+        ctx.fill();
+
+        ctx.fillStyle = p.color;
+        drawRoundedRect(-p.w / 2 + 2, -p.h + 2, p.w - 4, p.h - 6, 12);
+        ctx.fill();
+
+        const eyeOffsetX = p.facing * 5;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(eyeOffsetX - 6, -p.h + 19, 5, 0, Math.PI * 2);
+        ctx.arc(eyeOffsetX + 6, -p.h + 19, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(eyeOffsetX - 5 + p.facing * 1.5, -p.h + 19, 2.5, 0, Math.PI * 2);
+        ctx.arc(eyeOffsetX + 7 + p.facing * 1.5, -p.h + 19, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.icon, 0, -13);
+
+        ctx.restore();
+      });
+    }
+
+    function drawParticles() {
+      particles.forEach(pt => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawConfetti() {
+      confetti.forEach(c => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.6);
+        ctx.restore();
+      });
+    }
+
+    function render() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      ctx.fillStyle = '#2d1b4e';
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.rect(0, 0, WORLD_W, WORLD_H);
+      ctx.clip();
+
+      drawBackground();
+      drawPlatforms();
+      drawStars();
+      drawGoal();
+      drawPlayers();
+      drawParticles();
+      if (gameState === 'victory') drawConfetti();
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // BUCLE PRINCIPAL (~60fps render, ~30fps sync de red)
+    // =========================================================================
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+      lastTime = timestamp;
+
+      if (gameState === 'playing') {
+        if (netMode === 'guest') {
+          worldTime += dt;
+        } else {
+          updatePhysics(dt);
+        }
+      } else if (gameState === 'victory') {
+        updateConfetti(dt);
+      }
+
+      if (netMode === 'host' && timestamp - lastSendTime > 33) {
+        sendStateSnapshot();
+        lastSendTime = timestamp;
+      } else if (netMode === 'guest' && timestamp - lastSendTime > 40) {
+        sendGuestInput();
+        lastSendTime = timestamp;
+      }
+
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================================
+    // EVENTOS DE TECLADO Y CONTROLES TÁCTILES
+    // =========================================================================
+    function setControlState(player, action, pressed) {
+      const c = controls[player];
+      if (!c) return;
+      if (action === 'jump' && pressed && !c.jump) c.jumpPressed = true;
+      c[action] = pressed;
+      if (netMode === 'guest' && player === 'p2') {
+        sendGuestInput();
+      }
+    }
+
+    const keyMap = {
+      KeyA: ['p1', 'left'],
+      KeyD: ['p1', 'right'],
+      KeyW: ['p1', 'jump'],
+      ArrowLeft: ['p2', 'left'],
+      ArrowRight: ['p2', 'right'],
+      ArrowUp: ['p2', 'jump']
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement === joinCodeInput) return;
+      const mapping = keyMap[e.code];
+      if (mapping) {
+        e.preventDefault();
+        sfx.init();
+        if (netMode === 'local') {
+          setControlState(mapping[0], mapping[1], true);
+        } else {
+          const myPlayer = netMode === 'guest' ? 'p2' : 'p1';
+          setControlState(myPlayer, mapping[1], true);
+        }
+      }
+      if (e.code === 'KeyR' && gameState === 'playing') {
+        triggerRestart();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const mapping = keyMap[e.code];
+      if (mapping) {
+        if (netMode === 'local') {
+          setControlState(mapping[0], mapping[1], false);
+        } else {
+          const myPlayer = netMode === 'guest' ? 'p2' : 'p1';
+          setControlState(myPlayer, mapping[1], false);
+        }
+      }
+    });
+
+    // Controles táctiles Online (1 solo jugador por celular)
+    [onlineLeftBtn, onlineRightBtn, onlineJumpBtn].forEach(btn => {
+      const action = btn.dataset.action;
+      const press = (e) => {
+        e.preventDefault();
+        sfx.init();
+        btn.classList.add('active');
+        setControlState(netMode === 'guest' ? 'p2' : 'p1', action, true);
+      };
+      const release = (e) => {
+        e.preventDefault();
+        btn.classList.remove('active');
+        setControlState(netMode === 'guest' ? 'p2' : 'p1', action, false);
+      };
+      btn.addEventListener('pointerdown', press);
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    });
+
+    // Controles táctiles Local (2 jugadores en la misma pantalla)
+    document.querySelectorAll('.local-touch-btn').forEach(btn => {
+      const player = btn.dataset.player;
+      const action = btn.dataset.action;
+      const press = (e) => {
+        e.preventDefault();
+        sfx.init();
+        btn.classList.add('active');
+        setControlState(player, action, true);
+      };
+      const release = (e) => {
+        e.preventDefault();
+        btn.classList.remove('active');
+        setControlState(player, action, false);
+      };
+      btn.addEventListener('pointerdown', press);
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    });
+
+    function triggerRestart() {
+      sfx.init();
+      if (netMode === 'guest') {
+        if (conn && conn.open) conn.send({ type: 'restart' });
+        return;
+      }
+      if (gameState === 'playing' || gameState === 'levelClear') {
+        levelClearOverlay.classList.add('hidden');
+        loadLevel(currentLevelIndex);
+        gameState = 'playing';
+        sendStateSnapshot();
+      }
+    }
+
+    // Botones de la interfaz
+    document.getElementById('createRoomBtn').addEventListener('click', startHost);
+
+    document.getElementById('openJoinBtn').addEventListener('click', () => {
+      sfx.init();
+      menuHome.classList.add('hidden');
+      menuJoin.classList.remove('hidden');
+      joinStatusText.textContent = '';
+      setTimeout(() => joinCodeInput.focus(), 100);
+    });
+
+    document.getElementById('cancelHostBtn').addEventListener('click', () => {
+      destroyPeer();
+      netMode = 'local';
+      menuHost.classList.add('hidden');
+      menuHome.classList.remove('hidden');
+      applyControlsLayout();
+    });
+
+    document.getElementById('cancelJoinBtn').addEventListener('click', () => {
+      destroyPeer();
+      netMode = 'local';
+      menuJoin.classList.add('hidden');
+      menuHome.classList.remove('hidden');
+      applyControlsLayout();
+    });
+
+    document.getElementById('connectRoomBtn').addEventListener('click', startGuestJoin);
+
+    document.getElementById('copyCodeBtn').addEventListener('click', () => {
+      const temp = document.createElement('textarea');
+      temp.value = currentRoomCode;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast('¡Código copiado!');
+      } catch (_) {
+        showToast('Código: ' + currentRoomCode);
+      }
+      document.body.removeChild(temp);
+    });
+
+    document.getElementById('whatsappBtn').addEventListener('click', () => {
+      const msg = `¡Amor! Únete a jugar conmigo "Juntos al Premio" 🏆\nCódigo de sala: *${currentRoomCode}*`;
+      const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank');
+    });
+
+    document.getElementById('localModeBtn').addEventListener('click', () => {
+      sfx.init();
+      destroyPeer();
+      netMode = 'local';
+      applyControlsLayout();
+      startOverlay.classList.add('hidden');
+      totalStarsCollected = 0;
+      loadLevel(0);
+      gameState = 'playing';
+    });
+
+    nextLevelBtn.addEventListener('click', () => {
+      sfx.init();
+      levelClearOverlay.classList.add('hidden');
+      loadLevel(currentLevelIndex + 1);
+      gameState = 'playing';
+      sendStateSnapshot();
+    });
+
+    playAgainBtn.addEventListener('click', () => {
+      sfx.init();
+      victoryOverlay.classList.add('hidden');
+      totalStarsCollected = 0;
+      loadLevel(0);
+      gameState = 'playing';
+      sendStateSnapshot();
+    });
+
+    document.getElementById('restartBtn').addEventListener('click', triggerRestart);
+
+    document.getElementById('muteBtn').addEventListener('click', () => {
+      sfx.init();
+      const muted = sfx.toggleMute();
+      document.getElementById('soundOnIcon').classList.toggle('hidden', muted);
+      document.getElementById('soundOffIcon').classList.toggle('hidden', !muted);
+    });
+
+    // Inicializar al cargar
+    window.onload = function () {
+      loadLevel(0);
+      applyControlsLayout();
+      resizeCanvas();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
